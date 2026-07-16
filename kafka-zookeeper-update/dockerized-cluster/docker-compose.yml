@@ -1,0 +1,218 @@
+version: '3.8'
+
+networks:
+  kafka-net:
+    driver: bridge
+
+volumes:
+  zk1-data:
+  zk1-log:
+  zk2-data:
+  zk2-log:
+  zk3-data:
+  zk3-log:
+  kafka1-data:
+  kafka2-data:
+  kafka3-data:
+  kafka4-data:
+  kafka5-data:
+
+x-zookeeper-healthcheck: &zookeeper-healthcheck
+  healthcheck:
+    test: ["CMD-SHELL", "echo ruok | nc -w 2 localhost 2181 | grep -q imok"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 20s
+
+x-kafka-healthcheck: &kafka-healthcheck
+  healthcheck:
+    test: ["CMD-SHELL", "nc -z localhost 9092 || exit 1"]
+    interval: 10s
+    timeout: 5s
+    retries: 15
+    start_period: 45s
+
+services:
+
+  # ── ZooKeeper ensemble ──────────────────────────────────────────────────────
+
+  zookeeper1:
+    <<: *zookeeper-healthcheck
+    image: ${ZK1_IMAGE:-kafka-sim/zookeeper:3.5.8}
+    container_name: zookeeper1
+    hostname: zookeeper1
+    networks:
+      - kafka-net
+    ports:
+      - "2181:2181"
+    environment:
+      ZOO_MY_ID: "1"
+    volumes:
+      - zk1-data:/var/lib/zookeeper/data
+      - zk1-log:/var/lib/zookeeper/log
+    restart: unless-stopped
+
+  zookeeper2:
+    <<: *zookeeper-healthcheck
+    image: ${ZK2_IMAGE:-kafka-sim/zookeeper:3.5.8}
+    container_name: zookeeper2
+    hostname: zookeeper2
+    networks:
+      - kafka-net
+    ports:
+      - "2182:2181"
+    environment:
+      ZOO_MY_ID: "2"
+    volumes:
+      - zk2-data:/var/lib/zookeeper/data
+      - zk2-log:/var/lib/zookeeper/log
+    restart: unless-stopped
+
+  zookeeper3:
+    <<: *zookeeper-healthcheck
+    image: ${ZK3_IMAGE:-kafka-sim/zookeeper:3.5.8}
+    container_name: zookeeper3
+    hostname: zookeeper3
+    networks:
+      - kafka-net
+    ports:
+      - "2183:2181"
+    environment:
+      ZOO_MY_ID: "3"
+    volumes:
+      - zk3-data:/var/lib/zookeeper/data
+      - zk3-log:/var/lib/zookeeper/log
+    restart: unless-stopped
+
+  # ── Kafka brokers ───────────────────────────────────────────────────────────
+
+  kafka1:
+    <<: *kafka-healthcheck
+    image: ${KAFKA1_IMAGE:-kafka-sim/kafka:2.5.0}
+    container_name: kafka1
+    hostname: kafka1
+    networks:
+      - kafka-net
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: "1"
+      KAFKA_ADVERTISED_HOST: "kafka1"
+      KAFKA_ZOOKEEPER_CONNECT: "zookeeper1:2181,zookeeper2:2181,zookeeper3:2181"
+      INTER_BROKER_PROTOCOL_VERSION: ${KAFKA1_PROTOCOL_VERSION}
+      LOG_MESSAGE_FORMAT_VERSION: ${KAFKA1_PROTOCOL_VERSION}
+    volumes:
+      - kafka1-data:/var/lib/kafka/data
+    depends_on:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kafka2:
+    <<: *kafka-healthcheck
+    image: ${KAFKA2_IMAGE:-kafka-sim/kafka:2.5.0}
+    container_name: kafka2
+    hostname: kafka2
+    networks:
+      - kafka-net
+    ports:
+      - "9093:9092"
+    environment:
+      KAFKA_BROKER_ID: "2"
+      KAFKA_ADVERTISED_HOST: "kafka2"
+      KAFKA_ZOOKEEPER_CONNECT: "zookeeper1:2181,zookeeper2:2181,zookeeper3:2181"
+      INTER_BROKER_PROTOCOL_VERSION: ${KAFKA2_PROTOCOL_VERSION}
+      LOG_MESSAGE_FORMAT_VERSION: ${KAFKA2_PROTOCOL_VERSION}
+    volumes:
+      - kafka2-data:/var/lib/kafka/data
+    depends_on:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kafka3:
+    <<: *kafka-healthcheck
+    image: ${KAFKA3_IMAGE:-kafka-sim/kafka:2.5.0}
+    container_name: kafka3
+    hostname: kafka3
+    networks:
+      - kafka-net
+    ports:
+      - "9094:9092"
+    environment:
+      KAFKA_BROKER_ID: "3"
+      KAFKA_ADVERTISED_HOST: "kafka3"
+      KAFKA_ZOOKEEPER_CONNECT: "zookeeper1:2181,zookeeper2:2181,zookeeper3:2181"
+      INTER_BROKER_PROTOCOL_VERSION: ${KAFKA3_PROTOCOL_VERSION}
+      LOG_MESSAGE_FORMAT_VERSION: ${KAFKA3_PROTOCOL_VERSION}
+    volumes:
+      - kafka3-data:/var/lib/kafka/data
+    depends_on:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kafka4:
+    <<: *kafka-healthcheck
+    image: ${KAFKA4_IMAGE:-kafka-sim/kafka:2.5.0}
+    container_name: kafka4
+    hostname: kafka4
+    networks:
+      - kafka-net
+    ports:
+      - "9095:9092"
+    environment:
+      KAFKA_BROKER_ID: "4"
+      KAFKA_ADVERTISED_HOST: "kafka4"
+      KAFKA_ZOOKEEPER_CONNECT: "zookeeper1:2181,zookeeper2:2181,zookeeper3:2181"
+      INTER_BROKER_PROTOCOL_VERSION: ${KAFKA4_PROTOCOL_VERSION}
+      LOG_MESSAGE_FORMAT_VERSION: ${KAFKA4_PROTOCOL_VERSION}
+    volumes:
+      - kafka4-data:/var/lib/kafka/data
+    depends_on:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kafka5:
+    <<: *kafka-healthcheck
+    image: ${KAFKA5_IMAGE:-kafka-sim/kafka:2.5.0}
+    container_name: kafka5
+    hostname: kafka5
+    networks:
+      - kafka-net
+    ports:
+      - "9096:9092"
+    environment:
+      KAFKA_BROKER_ID: "5"
+      KAFKA_ADVERTISED_HOST: "kafka5"
+      KAFKA_ZOOKEEPER_CONNECT: "zookeeper1:2181,zookeeper2:2181,zookeeper3:2181"
+      INTER_BROKER_PROTOCOL_VERSION: ${KAFKA5_PROTOCOL_VERSION}
+      LOG_MESSAGE_FORMAT_VERSION: ${KAFKA5_PROTOCOL_VERSION}
+    volumes:
+      - kafka5-data:/var/lib/kafka/data
+    depends_on:
+      zookeeper1:
+        condition: service_healthy
+      zookeeper2:
+        condition: service_healthy
+      zookeeper3:
+        condition: service_healthy
+    restart: unless-stopped

@@ -1,0 +1,67 @@
+varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1
+
+sh bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1"
+
+
+gcloud compute ssh --zone "europe-west1-d" "kafka-broker-1" --tunnel-through-iap --project "vc-data-stream-4b13"
+
+sh bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" --partitions 10 --replication-factor 2
+
+
+# in staging kafka broker
+
+sh bin/kafka-topics.sh --create \
+  --bootstrap-server localhost:9092 \
+  --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" \
+  --partitions 10 \
+  --replication-factor 2 \
+  --config cleanup.policy=compact \
+  --config compression.type=snappy \
+  --config max.compaction.lag.ms=3600000 \
+  --config retention.ms=3600000
+
+
+
+sh bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" \
+  --from-beginning \
+  --timeout-ms 1500000 \
+| sh bin/kafka-console-producer.sh \
+  --bootstrap-server 10.132.16.38:9092 \
+  --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1"
+
+
+
+sh bin/kafka-log-dirs.sh \
+  --bootstrap-server localhost:9092 \
+  --topic-list "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" \
+  --describe \
+  | grep -oP '"size":\K[0-9]+' \
+  | awk '{sum+=$1} END {print sum, "bytes"}'
+
+
+
+# Dump
+sh /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" \
+  --from-beginning \
+  --property print.key=true \
+  --property key.separator="###" \
+  --max-messages 50 \
+  > epivariantv2-dump-50.json
+
+# Upload
+sh /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server 10.132.16.38:9092 \
+  --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" \
+  --property parse.key=true \
+  --property key.separator="###" \
+  < epivariantv2-dump-50.json
+
+
+#########################################################################################################################
+
+
+sh /opt/kafka/bin/kafka-console-consumer.sh --topic "varnercloud-data-external-prod-2.Public.Product.EpiVariantUpdateProd.EpiVariantV2.json.R9PL5UWY.1" --from-beginning --bootstrap-server localhost:9092 --property print.key=true --property key.separator="###" --max-messages 100

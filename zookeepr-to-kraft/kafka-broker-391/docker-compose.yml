@@ -1,0 +1,115 @@
+# Join the network created by zk-386/docker-compose.yml
+networks:
+  kafka-net:
+    external: true
+
+services:
+  broker1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step1}/broker.properties"]
+    container_name: broker1
+    hostname: broker1
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "19092:19092"   # PLAINTEXT_HOST — host-machine clients use localhost:19092
+    volumes:
+      - ./broker1/config:/config:ro   # server.properties from host
+      - /Users/mashiur/data-local/broker/broker1/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  broker2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step1}/broker.properties"]
+    container_name: broker2
+    hostname: broker2
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "29092:29092"
+    volumes:
+      - ./broker2/config:/config:ro
+      - /Users/mashiur/data-local/broker/broker2/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  broker3:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step1}/broker.properties"]
+    container_name: broker3
+    hostname: broker3
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "39092:39092"
+    volumes:
+      - ./broker3/config:/config:ro
+      - /Users/mashiur/data-local/broker/broker3/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  broker4:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step1}/broker.properties"]
+    container_name: broker4
+    hostname: broker4
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "49092:49092"
+    volumes:
+      - ./broker4/config:/config:ro
+      - /Users/mashiur/data-local/broker/broker4/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  broker5:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step1}/broker.properties"]
+    container_name: broker5
+    hostname: broker5
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "59092:59092"
+    volumes:
+      - ./broker5/config:/config:ro
+      - /Users/mashiur/data-local/broker/broker5/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s

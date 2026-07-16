@@ -1,0 +1,76 @@
+# Shared network — Kafka brokers must join this network to reach ZooKeeper.
+# If brokers are in a separate compose file, reference this network as external.
+networks:
+  kafka-net:
+    name: kafka-net
+    driver: bridge
+
+services:
+  zk1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zk1
+    hostname: zk1
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "2181:2181"   # client port exposed to host
+    volumes:
+      - ./zk1/config:/config:ro   # zookeeper.properties from host
+      - /Users/mashiur/data-local/zookeeper/zk1/data:/data
+    environment:
+      ZOO_MY_ID: 1
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  zk2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zk2
+    hostname: zk2
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "2182:2181"
+    volumes:
+      - ./zk2/config:/config:ro
+      - /Users/mashiur/data-local/zookeeper/zk2/data:/data
+    environment:
+      ZOO_MY_ID: 2
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  zk3:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zk3
+    hostname: zk3
+    restart: unless-stopped
+    networks:
+      - kafka-net
+    ports:
+      - "2183:2181"
+    volumes:
+      - ./zk3/config:/config:ro
+      - /Users/mashiur/data-local/zookeeper/zk3/data:/data
+    environment:
+      ZOO_MY_ID: 3
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc localhost 2181 | grep imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

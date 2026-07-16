@@ -1,0 +1,11 @@
+zookeeper update from 3.5.8 to 3.8.4
+
+1.
+
+sudo systemctl stop zookeeper
+sudo systemctl disable zookeeper
+sudo rm /etc/systemd/system/zookeeper.service
+sudo systemctl daemon-reload
+sudo systemctl reset-failed
+
+2.

@@ -1,0 +1,47 @@
+sh bin/kafka-topics.sh --bootstrap-server localhost:19092 --list
+
+sh bin/kafka-topics.sh --bootstrap-server localhost:19092 --create --topic demo-topic --partitions 1 --replication-factor 3
+
+sh bin/kafka-console-producer.sh --topic demo-topic --bootstrap-server localhost:19092
+
+Hello Kafka
+This is a test message
+Kafka with ZooKeeper works!
+
+sh bin/kafka-console-consumer.sh --topic demo-topic --from-beginning --bootstrap-server localhost:19092
+
+
+################################################################################################################
+
+# start broker1
+STEP=step1 docker compose -f docker-compose.yml up --build -d broker1
+
+# stop broker1
+docker compose -f docker-compose.yml stop broker1 # stop running containers
+
+################################################################################################################
+
+# remove broker1
+docker compose -f docker-compose.yml rm -f broker1 # then remove them without a prompt
+
+
+#################################################################################################################
+
+docker compose -f docker-compose.yml stop broker1
+STEP=step2 docker compose up --build -d broker1
+
+
+STEP=step2 docker compose -f docker-compose.yml stop broker1
+
+################################################################################################################
+
+/opt/zookeeper/bin/zkCli.sh -server localhost:2181 get /migration
+
+
+##################################################################################################################
+
+IEWIihCARzKSQNdGNNKtcw
+
+CLUSTER_ID=IEWIihCARzKSQNdGNNKtcw STEP=step2 ./start.sh
+
+CLUSTER_ID=IEWIihCARzKSQNdGNNKtcw STEP=step3 ./start.sh

@@ -1,0 +1,222 @@
+services:
+
+  # ── Controllers (KRaft, process.roles=controller) ─────────────────────────
+
+  controller1:
+    build: .
+    container_name: controller1
+    hostname: controller1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+    volumes:
+      - controller1-data:/var/kafka/data
+    networks:
+      - kafka-net
+    restart: unless-stopped
+
+  controller2:
+    build: .
+    container_name: controller2
+    hostname: controller2
+    environment:
+      KAFKA_NODE_ID: 2
+      KAFKA_PROCESS_ROLES: controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+    volumes:
+      - controller2-data:/var/kafka/data
+    networks:
+      - kafka-net
+    restart: unless-stopped
+
+  controller3:
+    build: .
+    container_name: controller3
+    hostname: controller3
+    environment:
+      KAFKA_NODE_ID: 3
+      KAFKA_PROCESS_ROLES: controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+    volumes:
+      - controller3-data:/var/kafka/data
+    networks:
+      - kafka-net
+    restart: unless-stopped
+
+  # ── Brokers (KRaft, process.roles=broker) ────────────────────────────────
+
+  broker1:
+    build: .
+    container_name: broker1
+    hostname: broker1
+    ports:
+      - "19092:9092"
+      - "19093:9093"
+    environment:
+      KAFKA_NODE_ID: 4
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+      KAFKA_SASL_ACL_TEST_USER: "${KAFKA_SASL_ACL_TEST_USER:-client}"
+      KAFKA_SASL_ACL_TEST_PASSWORD: "${KAFKA_SASL_ACL_TEST_PASSWORD:-client-secret}"
+      KAFKA_SASL_INTER_BROKER_USER: "${KAFKA_SASL_INTER_BROKER_USER:-admin}"
+      KAFKA_SASL_INTER_BROKER_PASSWORD: "${KAFKA_SASL_INTER_BROKER_PASSWORD:-admin-secret}"
+      KAFKA_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-kafka123}"
+      KAFKA_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-kafka123}"
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-kafka123}"
+    volumes:
+      - broker1-data:/var/kafka/data
+      - ./ssl:/etc/kafka/ssl:ro
+    networks:
+      - kafka-net
+    depends_on:
+      - controller1
+      - controller2
+      - controller3
+    restart: unless-stopped
+
+  broker2:
+    build: .
+    container_name: broker2
+    hostname: broker2
+    ports:
+      - "29092:9092"
+      - "29093:9093"
+    environment:
+      KAFKA_NODE_ID: 5
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+      KAFKA_SASL_ACL_TEST_USER: "${KAFKA_SASL_ACL_TEST_USER:-client}"
+      KAFKA_SASL_ACL_TEST_PASSWORD: "${KAFKA_SASL_ACL_TEST_PASSWORD:-client-secret}"
+      KAFKA_SASL_INTER_BROKER_USER: "${KAFKA_SASL_INTER_BROKER_USER:-admin}"
+      KAFKA_SASL_INTER_BROKER_PASSWORD: "${KAFKA_SASL_INTER_BROKER_PASSWORD:-admin-secret}"
+      KAFKA_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-kafka123}"
+      KAFKA_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-kafka123}"
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-kafka123}"
+    volumes:
+      - broker2-data:/var/kafka/data
+      - ./ssl:/etc/kafka/ssl:ro
+    networks:
+      - kafka-net
+    depends_on:
+      - controller1
+      - controller2
+      - controller3
+    restart: unless-stopped
+
+  broker3:
+    build: .
+    container_name: broker3
+    hostname: broker3
+    ports:
+      - "39092:9092"
+      - "39093:9093"
+    environment:
+      KAFKA_NODE_ID: 6
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+      KAFKA_SASL_ACL_TEST_USER: "${KAFKA_SASL_ACL_TEST_USER:-client}"
+      KAFKA_SASL_ACL_TEST_PASSWORD: "${KAFKA_SASL_ACL_TEST_PASSWORD:-client-secret}"
+      KAFKA_SASL_INTER_BROKER_USER: "${KAFKA_SASL_INTER_BROKER_USER:-admin}"
+      KAFKA_SASL_INTER_BROKER_PASSWORD: "${KAFKA_SASL_INTER_BROKER_PASSWORD:-admin-secret}"
+      KAFKA_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-kafka123}"
+      KAFKA_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-kafka123}"
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-kafka123}"
+    volumes:
+      - broker3-data:/var/kafka/data
+      - ./ssl:/etc/kafka/ssl:ro
+    networks:
+      - kafka-net
+    depends_on:
+      - controller1
+      - controller2
+      - controller3
+    restart: unless-stopped
+
+  broker4:
+    build: .
+    container_name: broker4
+    hostname: broker4
+    ports:
+      - "49092:9092"
+      - "49093:9093"
+    environment:
+      KAFKA_NODE_ID: 7
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+      KAFKA_SASL_ACL_TEST_USER: "${KAFKA_SASL_ACL_TEST_USER:-client}"
+      KAFKA_SASL_ACL_TEST_PASSWORD: "${KAFKA_SASL_ACL_TEST_PASSWORD:-client-secret}"
+      KAFKA_SASL_INTER_BROKER_USER: "${KAFKA_SASL_INTER_BROKER_USER:-admin}"
+      KAFKA_SASL_INTER_BROKER_PASSWORD: "${KAFKA_SASL_INTER_BROKER_PASSWORD:-admin-secret}"
+      KAFKA_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-kafka123}"
+      KAFKA_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-kafka123}"
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-kafka123}"
+    volumes:
+      - broker4-data:/var/kafka/data
+      - ./ssl:/etc/kafka/ssl:ro
+    networks:
+      - kafka-net
+    depends_on:
+      - controller1
+      - controller2
+      - controller3
+    restart: unless-stopped
+
+  broker5:
+    build: .
+    container_name: broker5
+    hostname: broker5
+    ports:
+      - "59092:9092"
+      - "59093:9093"
+    environment:
+      KAFKA_NODE_ID: 8
+      KAFKA_PROCESS_ROLES: broker
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@controller1:9095,2@controller2:9095,3@controller3:9095"
+      KAFKA_CLUSTER_ID: "${KAFKA_CLUSTER_ID}"
+      KAFKA_STEP: "${KAFKA_STEP:-1}"
+      KAFKA_SASL_ACL_TEST_USER: "${KAFKA_SASL_ACL_TEST_USER:-client}"
+      KAFKA_SASL_ACL_TEST_PASSWORD: "${KAFKA_SASL_ACL_TEST_PASSWORD:-client-secret}"
+      KAFKA_SASL_INTER_BROKER_USER: "${KAFKA_SASL_INTER_BROKER_USER:-admin}"
+      KAFKA_SASL_INTER_BROKER_PASSWORD: "${KAFKA_SASL_INTER_BROKER_PASSWORD:-admin-secret}"
+      KAFKA_SSL_KEYSTORE_PASSWORD: "${KAFKA_SSL_KEYSTORE_PASSWORD:-kafka123}"
+      KAFKA_SSL_KEY_PASSWORD: "${KAFKA_SSL_KEY_PASSWORD:-kafka123}"
+      KAFKA_SSL_TRUSTSTORE_PASSWORD: "${KAFKA_SSL_TRUSTSTORE_PASSWORD:-kafka123}"
+    volumes:
+      - broker5-data:/var/kafka/data
+      - ./ssl:/etc/kafka/ssl:ro
+    networks:
+      - kafka-net
+    depends_on:
+      - controller1
+      - controller2
+      - controller3
+    restart: unless-stopped
+
+volumes:
+  controller1-data:
+  controller2-data:
+  controller3-data:
+  broker1-data:
+  broker2-data:
+  broker3-data:
+  broker4-data:
+  broker5-data:
+
+networks:
+  kafka-net:
+    driver: bridge

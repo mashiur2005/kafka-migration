@@ -1,0 +1,77 @@
+# Join the network created by zk-386/docker-compose.yml
+networks:
+  kafka-net:
+    external: true
+
+services:
+  controller1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step2}/controller.properties"]
+    container_name: controller1
+    hostname: controller1
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: ${CLUSTER_ID}
+    networks:
+      - kafka-net
+    ports:
+      - "19093:9093"   # host-machine access to controller1
+    volumes:
+      - ./controller1/config:/config:ro
+      - /Users/mashiur/data-local/controller/controller1/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9093"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  controller2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step2}/controller.properties"]
+    container_name: controller2
+    hostname: controller2
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: ${CLUSTER_ID}
+    networks:
+      - kafka-net
+    ports:
+      - "29093:9093"
+    volumes:
+      - ./controller2/config:/config:ro
+      - /Users/mashiur/data-local/controller/controller2/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9093"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  controller3:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/config/${STEP:-step2}/controller.properties"]
+    container_name: controller3
+    hostname: controller3
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: ${CLUSTER_ID}
+    networks:
+      - kafka-net
+    ports:
+      - "39093:9093"
+    volumes:
+      - ./controller3/config:/config:ro
+      - /Users/mashiur/data-local/controller/controller3/data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9093"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s

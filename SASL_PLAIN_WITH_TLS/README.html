@@ -1,0 +1,1054 @@
+<title>Kafka KRaft — SASL_PLAIN + TLS Migration</title>
+<meta name="description" content="Reference documentation for a Dockerised Kafka 3.9.1 KRaft cluster with SASL_PLAIN and TLS — topology, two-phase startup, ACL enforcement, and 20-check verify script.">
+
+<style>
+:root {
+  --bg:          #f5f2ec;
+  --surf:        #ffffff;
+  --surf-hi:     #ece7db;
+  --border:      #e2dccc;
+  --border-hi:   #cfc7b2;
+  --accent:      #0e7c91;
+  --accent-dim:  #9fd9e3;
+  --text:        #2c3640;
+  --muted:       #6d7986;
+  --faint:       #ece7db;
+  --green:       #1f9d63;
+  --amber:       #b9770e;
+  --code-bg:     #f7f4ec;
+  --nav-w:       220px;
+  --content-w:   740px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; font-size: 15px; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* ── Layout ─────────────────────────────────────────── */
+.layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: var(--nav-w);
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--surf);
+  padding: 2rem 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.sidebar-brand {
+  padding: 0 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1rem;
+}
+
+.brand-name {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.brand-badge {
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.6rem;
+  padding: 0.15em 0.5em;
+  border-radius: 2px;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--accent-dim);
+}
+
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-list a {
+  display: block;
+  padding: 0.32rem 1.25rem;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  border-left: 2px solid transparent;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.nav-list a:hover {
+  color: var(--text);
+  background: rgba(15, 184, 212, 0.04);
+}
+
+.nav-list a.active {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  background: rgba(15, 184, 212, 0.06);
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+  padding: 3.5rem 4.5rem;
+}
+
+.content {
+  max-width: var(--content-w);
+}
+
+/* ── Typography ──────────────────────────────────────── */
+h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: #1b2733;
+  margin: 0 0 0.5rem;
+  text-wrap: balance;
+}
+
+.page-subtitle {
+  font-size: 0.92rem;
+  color: var(--muted);
+  margin: 0 0 2.5rem;
+  line-height: 1.6;
+  max-width: 52ch;
+}
+
+h2 {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 3.5rem 0 1.25rem;
+  padding-top: 3.5rem;
+  border-top: 1px solid var(--border);
+  text-wrap: balance;
+}
+
+h2.first-h2 {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+h3 {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+  margin: 2rem 0 0.75rem;
+}
+
+h4 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 1.5rem 0 0.5rem;
+}
+
+p {
+  margin: 0 0 1rem;
+  max-width: 60ch;
+}
+
+p.wide { max-width: none; }
+
+strong { color: #1c2530; }
+em { color: var(--text); }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+ul, ol {
+  padding-left: 1.5rem;
+  margin: 0 0 1rem;
+}
+
+li {
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+li strong { color: var(--text); }
+
+/* ── Inline code ─────────────────────────────────────── */
+code {
+  font-family: 'SF Mono', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', monospace;
+  font-size: 0.82em;
+  background: var(--surf-hi);
+  color: #0b6577;
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+}
+
+pre {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1.25rem 1.5rem;
+  overflow-x: auto;
+  margin: 0.75rem 0 1.5rem;
+  line-height: 1.65;
+}
+
+pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.8rem;
+  color: #3a4550;
+}
+
+/* ── Tables ──────────────────────────────────────────── */
+.table-wrap {
+  overflow-x: auto;
+  margin: 0.75rem 0 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+  font-variant-numeric: tabular-nums;
+}
+
+thead tr {
+  background: var(--surf-hi);
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 0.65rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+td {
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--faint);
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(15, 184, 212, 0.025); }
+td code { font-size: 0.76rem; }
+
+/* ── Blockquote ──────────────────────────────────────── */
+blockquote {
+  border-left: 2px solid var(--accent-dim);
+  margin: 0.75rem 0 1.5rem;
+  padding: 0.8rem 1.25rem;
+  background: rgba(15, 184, 212, 0.04);
+  border-radius: 0 4px 4px 0;
+  color: var(--muted);
+  font-size: 0.855rem;
+}
+
+blockquote p {
+  margin: 0 0 0.5rem;
+  max-width: none;
+}
+
+blockquote p:last-child { margin: 0; }
+blockquote strong { color: var(--text); }
+blockquote code { font-size: 0.75rem; }
+
+/* ── Mode cards ──────────────────────────────────────── */
+.mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 1.5rem 0 1rem;
+}
+
+.mode-card {
+  background: var(--surf);
+  padding: 1rem 1.25rem;
+}
+
+.mode-step {
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+
+.mode-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.2em 0.55em;
+  border-radius: 3px;
+  margin-bottom: 0.35rem;
+}
+
+.badge-plain {
+  background: rgba(34, 201, 126, 0.1);
+  color: var(--green);
+  border: 1px solid rgba(34, 201, 126, 0.25);
+}
+
+.badge-sasl {
+  background: rgba(15, 184, 212, 0.1);
+  color: var(--accent);
+  border: 1px solid rgba(15, 184, 212, 0.25);
+}
+
+.mode-desc {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+
+/* ── Phase diagram ───────────────────────────────────── */
+.phase-diagram {
+  display: grid;
+  grid-template-columns: 1fr 2rem 1fr;
+  align-items: center;
+  margin: 1.5rem 0 1.75rem;
+}
+
+.phase-box {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1.1rem 1.25rem;
+}
+
+.phase-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 0.45rem;
+}
+
+.phase-1 .phase-tag { color: var(--green); }
+.phase-2 .phase-tag { color: var(--accent); }
+
+.phase-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.4rem;
+  line-height: 1.35;
+}
+
+.phase-detail {
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.phase-arrow {
+  text-align: center;
+  color: var(--border-hi);
+  font-size: 1rem;
+  padding: 0 0.25rem;
+  user-select: none;
+}
+
+/* ── Probe list ──────────────────────────────────────── */
+.probe-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.probe-list li {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.probe-num {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--surf-hi);
+  border: 1px solid var(--border-hi);
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.1rem;
+}
+
+/* ── Known issues ────────────────────────────────────── */
+.issues {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.issue {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 0 4px 4px 0;
+  padding: 0.85rem 1.25rem;
+  transition: border-left-color 0.15s;
+}
+
+.issue:hover {
+  border-left-color: var(--border-hi);
+}
+
+.issue-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 0.4rem;
+}
+
+.issue-body {
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+  max-width: none;
+}
+
+.issue-body code { font-size: 0.76rem; }
+
+/* ── Focus ───────────────────────────────────────────── */
+a:focus-visible,
+.nav-list a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ── Responsive ──────────────────────────────────────── */
+@media (max-width: 860px) {
+  .layout { flex-direction: column; }
+
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: static;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 0 0.75rem;
+  }
+
+  .nav-list {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0.25rem 1rem;
+    gap: 0.1rem;
+  }
+
+  .nav-list a {
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.74rem;
+  }
+
+  .nav-list a.active {
+    border-bottom-color: var(--accent);
+    background: none;
+  }
+
+  main { padding: 2rem 1.5rem; }
+
+  .phase-diagram {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .phase-arrow { transform: rotate(90deg); }
+
+  .mode-grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+
+<div class="layout">
+
+  <nav class="sidebar" id="sidebar" aria-label="Page sections">
+    <div class="sidebar-brand">
+      <div class="brand-name">
+        Kafka KRaft
+        <span class="brand-badge">TLS</span>
+      </div>
+    </div>
+    <ul class="nav-list" id="nav-list"></ul>
+  </nav>
+
+  <main>
+    <div class="content">
+
+      <h1>Kafka KRaft Cluster<br>SASL_PLAIN&nbsp;+&nbsp;TLS</h1>
+      <p class="page-subtitle">
+        Dockerised Apache Kafka 3.9.1 in KRaft mode &mdash; 3 dedicated controllers + 5 brokers.<br>
+        Two security modes selectable via a single environment variable.
+      </p>
+
+      <div class="mode-grid">
+        <div class="mode-card">
+          <div class="mode-step">Step 1 &middot; KAFKA_STEP=1</div>
+          <div class="mode-badge badge-plain">PLAINTEXT</div>
+          <div class="mode-desc">No authentication, no encryption</div>
+        </div>
+        <div class="mode-card">
+          <div class="mode-step">Step 2 &middot; KAFKA_STEP=2</div>
+          <div class="mode-badge badge-sasl">SASL_PLAIN + TLS</div>
+          <div class="mode-desc">PLAIN mechanism over mutual TLS</div>
+        </div>
+      </div>
+
+      <blockquote>
+        <p><code>KAFKA_STEP=3</code> is used <strong>internally by <code>verify-step2.sh</code></strong> during the two-phase controller restart. It is not a standalone operating mode &mdash; see <a href="#two-phase-startup">Two-Phase Startup</a>.</p>
+      </blockquote>
+
+      <!-- Requirements -->
+      <h2 id="requirements" class="first-h2">Requirements</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Dependency</th><th>Version</th></tr></thead>
+          <tbody>
+            <tr><td>Docker</td><td>20.10+</td></tr>
+            <tr><td>Docker Compose</td><td>v2 plugin</td></tr>
+            <tr><td>openssl</td><td>any &mdash; cert generation, step-2 only</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Directory Structure -->
+      <h2 id="directory-structure">Directory Structure</h2>
+      <pre><code>.
+&#x251C;&#x2500;&#x2500; Dockerfile                        # Ubuntu 24.04, OpenJDK 17, Kafka 3.9.1
+&#x251C;&#x2500;&#x2500; docker-compose.yml                # 3 controllers + 5 brokers
+&#x251C;&#x2500;&#x2500; .env                              # Cluster ID, KAFKA_STEP, SASL/SSL credentials
+&#x2502;
+&#x251C;&#x2500;&#x2500; config/
+&#x2502;   &#x251C;&#x2500;&#x2500; step-1/
+&#x2502;   &#x2502;   &#x251C;&#x2500;&#x2500; controller.properties     # PLAINTEXT controller template
+&#x2502;   &#x2502;   &#x2514;&#x2500;&#x2500; broker.properties         # PLAINTEXT broker template
+&#x2502;   &#x251C;&#x2500;&#x2500; step-2/
+&#x2502;   &#x2502;   &#x251C;&#x2500;&#x2500; controller.properties     # PLAINTEXT controller (no authorizer &#x2014; Phase 1)
+&#x2502;   &#x2502;   &#x2514;&#x2500;&#x2500; broker.properties         # SASL_SSL broker + StandardAuthorizer
+&#x2502;   &#x2514;&#x2500;&#x2500; step-3/
+&#x2502;       &#x251C;&#x2500;&#x2500; controller.properties     # Controller with StandardAuthorizer (Phase 2 only)
+&#x2502;       &#x2514;&#x2500;&#x2500; broker.properties         # Unused &#x2014; identical to step-2/broker.properties
+&#x2502;
+&#x251C;&#x2500;&#x2500; scripts/
+&#x2502;   &#x251C;&#x2500;&#x2500; entrypoint.sh                 # Renders template &#x2192; server.properties, starts Kafka
+&#x2502;   &#x2514;&#x2500;&#x2500; generate-certs.sh             # CA + per-node PKCS12 keystores + truststore
+&#x2502;
+&#x251C;&#x2500;&#x2500; ssl/                              # Generated by generate-certs.sh (git-ignored)
+&#x2502;   &#x251C;&#x2500;&#x2500; ca.crt / ca.key
+&#x2502;   &#x251C;&#x2500;&#x2500; kafka.truststore.p12
+&#x2502;   &#x2514;&#x2500;&#x2500; &lt;node&gt;.server.keystore.p12   # One per broker (5 total; controllers use PLAINTEXT, no certs needed)
+&#x2502;
+&#x251C;&#x2500;&#x2500; verify.sh                         # Step-1 verify: 14 checks
+&#x251C;&#x2500;&#x2500; scala-clients/                    # Scala producer/consumer/streams apps (own Gradle project)
+&#x2502;   &#x251C;&#x2500;&#x2500; build.gradle / settings.gradle / gradlew
+&#x2502;   &#x251C;&#x2500;&#x2500; generate-client-cert.sh       # signs a client cert off this project's CA
+&#x2502;   &#x251C;&#x2500;&#x2500; verify-scala-clients.sh       # end-to-end verify: build + producer/consumer/streams
+&#x2502;   &#x251C;&#x2500;&#x2500; src/main/scala/kafkassl/      # ProducerApp, ConsumerApp, StreamsApp, ClientConfig
+&#x2502;   &#x2514;&#x2500;&#x2500; ssl/                          # generated, git-ignored &#x2014; own copy of truststore + client keystore
+&#x2502;
+&#x251C;&#x2500;&#x2500; verify.sh                         # Step-1 verify: patches .env, restarts cluster, 14 checks
+&#x2514;&#x2500;&#x2500; verify-step2.sh                   # Step-2 verify: two-phase startup, 20 checks</code></pre>
+
+      <!-- Cluster Topology -->
+      <h2 id="cluster-topology">Cluster Topology</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Container</th><th>Role</th><th>Node ID</th><th>Internal Port(s)</th><th>Host Port(s)</th></tr></thead>
+          <tbody>
+            <tr><td><code>controller1</code></td><td>controller</td><td>1</td><td>9095</td><td>&mdash;</td></tr>
+            <tr><td><code>controller2</code></td><td>controller</td><td>2</td><td>9095</td><td>&mdash;</td></tr>
+            <tr><td><code>controller3</code></td><td>controller</td><td>3</td><td>9095</td><td>&mdash;</td></tr>
+            <tr><td><code>broker1</code></td><td>broker</td><td>4</td><td>9092, 9093</td><td>19092, 19093</td></tr>
+            <tr><td><code>broker2</code></td><td>broker</td><td>5</td><td>9092, 9093</td><td>29092, 29093</td></tr>
+            <tr><td><code>broker3</code></td><td>broker</td><td>6</td><td>9092, 9093</td><td>39092, 39093</td></tr>
+            <tr><td><code>broker4</code></td><td>broker</td><td>7</td><td>9092, 9093</td><td>49092, 49093</td></tr>
+            <tr><td><code>broker5</code></td><td>broker</td><td>8</td><td>9092, 9093</td><td>59092, 59093</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Quorum voters: <code>1@controller1:9095,2@controller2:9095,3@controller3:9095</code></p>
+
+      <h3>Listener Architecture (step-2/3)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Port</th><th>Listener</th><th>Protocol</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>9092</code></td><td><code>PLAINTEXT</code></td><td>Plaintext, unauthenticated</td><td>Inter-broker traffic (replication, leader/ISR changes). Broker-to-broker only.</td></tr>
+            <tr><td><code>9093</code></td><td><code>SASL_SSL</code></td><td>SASL_PLAIN over mutual TLS</td><td>Client-facing listener &mdash; all producer/consumer/admin traffic.</td></tr>
+            <tr><td><code>9095</code></td><td><code>CONTROLLER</code></td><td>Plaintext, unauthenticated</td><td>KRaft controller quorum traffic (VOTE/FETCH between controllers). Never published to the host.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <blockquote>
+        <p><strong>Inter-broker traffic authenticates as <code>ANONYMOUS</code></strong> on the <code>PLAINTEXT</code> listener, so <code>super.users</code> includes <code>User:ANONYMOUS</code> alongside the SASL admin user (see <a href="#access-control-lists">Access Control Lists</a>). Ports <code>19092</code>/<code>29092</code>/&hellip; are still published to the host so the same <code>docker-compose.yml</code> also serves step-1 (single PLAINTEXT listener). In step-2/3 that means the unauthenticated inter-broker port is technically reachable from the host too &mdash; acceptable for local dev/test, but do not publish it in a real deployment.</p>
+      </blockquote>
+
+      <!-- Quick Start -->
+      <h2 id="quick-start">Quick Start</h2>
+
+      <h3>Step 1 &mdash; PLAINTEXT</h3>
+      <pre><code># Build image and run verify (patches .env, restarts cluster, 14 assertions)
+bash verify.sh</code></pre>
+
+      <h3>Step 2 &mdash; SASL_PLAIN + TLS</h3>
+      <pre><code># 1. Generate SSL certificates (one-time, skips existing files)
+bash scripts/generate-certs.sh ./ssl
+
+# 2. Build image and run verify (patches .env, two-phase startup, 20 assertions)
+bash verify-step2.sh</code></pre>
+
+      <!-- Two-Phase Startup -->
+      <h2 id="two-phase-startup">Two-Phase Startup</h2>
+      <p>Enabling <code>StandardAuthorizer</code> on a <strong>fresh</strong> KRaft cluster creates a chicken-and-egg deadlock:</p>
+      <ol>
+        <li>Controllers must exchange VOTE and FETCH requests to form the Raft quorum.</li>
+        <li><code>StandardAuthorizer.authorize()</code> is called for every request &mdash; including VOTE and FETCH.</li>
+        <li>On a fresh cluster, <code>loadingComplete</code> is <code>false</code> until the first metadata snapshot is committed.</li>
+        <li>Before that snapshot exists, <code>authorize()</code> throws <code>AuthorizerNotReadyException</code>, which blocks VOTE, which prevents the snapshot from ever being committed.</li>
+      </ol>
+      <p><code>verify-step2.sh</code> breaks the deadlock with a two-phase startup:</p>
+
+      <div class="phase-diagram">
+        <div class="phase-box phase-1">
+          <div class="phase-tag">Phase 1 &middot; KAFKA_STEP=2</div>
+          <div class="phase-title">No authorizer on controllers</div>
+          <div class="phase-detail">All 8 nodes start. The Raft quorum forms freely, metadata is committed to disk, and <code>loadingComplete</code> becomes <code>true</code> on all controllers.</div>
+        </div>
+        <div class="phase-arrow" aria-hidden="true">&#x2192;</div>
+        <div class="phase-box phase-2">
+          <div class="phase-tag">Phase 2 &middot; KAFKA_STEP=3</div>
+          <div class="phase-title">StandardAuthorizer on controllers</div>
+          <div class="phase-detail">Only the 3 controllers restart. Their local Raft log already exists, so <code>loadingComplete</code> becomes <code>true</code> before any incoming VOTE arrives. Brokers are <strong>never restarted</strong>.</div>
+        </div>
+      </div>
+
+      <h3>Post-restart readiness probes</h3>
+      <p>After Phase 2, <code>verify-step2.sh</code> runs two probes before any test step:</p>
+      <ul class="probe-list">
+        <li>
+          <span class="probe-num" aria-hidden="true">1</span>
+          <div><strong>Broker stability</strong> &mdash; polls <code>kafka-broker-api-versions.sh</code> against all 5 brokers via SASL_SSL, requiring <strong>3 consecutive passes</strong> at 2&thinsp;s intervals. When a broker detects the new active controller, its <code>MetadataLoader</code> briefly sets <code>loadingComplete&nbsp;=&nbsp;false</code> for ~1&ndash;2&thinsp;s while replaying the snapshot. Three consecutive clean checks spans that window.</div>
+        </li>
+        <li>
+          <span class="probe-num" aria-hidden="true">2</span>
+          <div><strong>Consumer group coordinator</strong> &mdash; runs <code>kafka-consumer-groups.sh&nbsp;--list</code>. <code>ApiVersions</code> (probe&nbsp;1) bypasses the authorizer and recovers slightly before <code>FindCoordinator</code>/<code>JoinGroup</code> do. This probe confirms the full authorizer path is ready before any consumer-group operation runs.</div>
+        </li>
+      </ul>
+
+      <!-- Configuration Templates -->
+      <h2 id="configuration-templates">Configuration Templates</h2>
+      <p class="wide">Templates live in <code>config/step-{1,2,3}/</code>. The entrypoint selects the right file based on <code>KAFKA_STEP</code> and <code>KAFKA_PROCESS_ROLES</code>, then runs <code>envsubst</code> to produce <code>server.properties</code>.</p>
+
+      <h3>Step 1 &mdash; broker.properties</h3>
+      <pre><code>node.id=${KAFKA_NODE_ID}
+process.roles=broker
+listeners=PLAINTEXT://0.0.0.0:9092
+advertised.listeners=PLAINTEXT://${HOSTNAME}:9092
+listener.security.protocol.map=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+controller.quorum.voters=${KAFKA_CONTROLLER_QUORUM_VOTERS}
+controller.listener.names=CONTROLLER
+inter.broker.listener.name=PLAINTEXT
+log.dirs=/var/kafka/data
+num.partitions=3
+default.replication.factor=2
+min.insync.replicas=2
+offsets.topic.replication.factor=2
+transaction.state.log.replication.factor=2
+transaction.state.log.min.isr=2
+log.retention.hours=168
+log.segment.bytes=1073741824
+log.retention.check.interval.ms=300000</code></pre>
+
+      <h3>Step 2 &mdash; broker.properties</h3>
+      <pre><code>node.id=${KAFKA_NODE_ID}
+process.roles=broker
+listeners=PLAINTEXT://0.0.0.0:9092,SASL_SSL://0.0.0.0:9093
+advertised.listeners=PLAINTEXT://${HOSTNAME}:9092,SASL_SSL://${HOSTNAME}:9093
+listener.security.protocol.map=PLAINTEXT:PLAINTEXT,SASL_SSL:SASL_SSL,CONTROLLER:PLAINTEXT
+controller.quorum.voters=${KAFKA_CONTROLLER_QUORUM_VOTERS}
+controller.listener.names=CONTROLLER
+inter.broker.listener.name=PLAINTEXT
+sasl.enabled.mechanisms=PLAIN
+ssl.keystore.type=PKCS12
+ssl.keystore.location=/etc/kafka/ssl/${HOSTNAME}.server.keystore.p12
+ssl.keystore.password=${KAFKA_SSL_KEYSTORE_PASSWORD}
+ssl.key.password=${KAFKA_SSL_KEY_PASSWORD}
+ssl.truststore.type=PKCS12
+ssl.truststore.location=/etc/kafka/ssl/kafka.truststore.p12
+ssl.truststore.password=${KAFKA_SSL_TRUSTSTORE_PASSWORD}
+ssl.client.auth=required
+ssl.endpoint.identification.algorithm=
+authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
+allow.everyone.if.no.acl.found=false
+super.users=User:${KAFKA_SASL_INTER_BROKER_USER};User:ANONYMOUS
+log.dirs=/var/kafka/data
+num.partitions=3
+default.replication.factor=2
+min.insync.replicas=2
+offsets.topic.replication.factor=2
+transaction.state.log.replication.factor=2
+transaction.state.log.min.isr=2
+log.retention.hours=168
+log.segment.bytes=1073741824
+log.retention.check.interval.ms=300000</code></pre>
+      <blockquote>
+        <p><code>ssl.endpoint.identification.algorithm=</code> (blank) disables TLS hostname verification on the broker&rsquo;s SSL context entirely. <code>generate-certs.sh</code> already signs each broker&rsquo;s certificate with <code>subjectAltName&nbsp;=&nbsp;DNS:&lt;node&gt;,DNS:localhost,IP:127.0.0.1</code> (see <a href="#ssl-certificates">SSL Certificate Generation</a>), which matches both the Docker Compose service hostname and <code>localhost</code> &mdash; so hostname verification (<code>https</code>, the Kafka default) would work as-is. Left blank here as a defensive/legacy setting; safe to remove if you want full hostname checking enforced.</p>
+      </blockquote>
+
+      <h3>Step 2 &mdash; controller.properties (Phase 1, no authorizer)</h3>
+      <pre><code>node.id=${KAFKA_NODE_ID}
+process.roles=controller
+listeners=CONTROLLER://0.0.0.0:9095
+listener.security.protocol.map=CONTROLLER:PLAINTEXT
+controller.quorum.voters=${KAFKA_CONTROLLER_QUORUM_VOTERS}
+controller.listener.names=CONTROLLER
+log.dirs=/var/kafka/data</code></pre>
+
+      <h3>Step 3 &mdash; controller.properties (Phase 2, StandardAuthorizer)</h3>
+      <pre><code>node.id=${KAFKA_NODE_ID}
+process.roles=controller
+listeners=CONTROLLER://0.0.0.0:9095
+listener.security.protocol.map=CONTROLLER:PLAINTEXT
+controller.quorum.voters=${KAFKA_CONTROLLER_QUORUM_VOTERS}
+controller.listener.names=CONTROLLER
+early.start.listeners=CONTROLLER
+authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
+allow.everyone.if.no.acl.found=true
+super.users=User:ANONYMOUS
+log.dirs=/var/kafka/data</code></pre>
+      <blockquote>
+        <p><code>allow.everyone.if.no.acl.found=true</code> and <code>super.users=User:ANONYMOUS</code> on controllers: the CONTROLLER listener is PLAINTEXT so all principals are <code>ANONYMOUS</code>. Controllers must not enforce client ACLs &mdash; that is the broker&rsquo;s responsibility. Forwarded admin requests (e.g.&nbsp;<code>CreateTopics</code>) carry the original client principal and are authorised by the broker before forwarding.</p>
+      </blockquote>
+      <blockquote>
+        <p><code>config/step-3/broker.properties</code> also exists on disk but is <strong>never loaded</strong>. Phase 2 of <code>verify-step2.sh</code> restarts only <code>controller1-3</code> (see <a href="#two-phase-startup">Two-Phase Startup</a>) &mdash; no broker process ever starts with <code>KAFKA_STEP=3</code>, so the entrypoint&rsquo;s <code>step-${KAFKA_STEP}/${KAFKA_PROCESS_ROLES}.properties</code> lookup never resolves to it. It&rsquo;s byte-identical to <code>step-2/broker.properties</code>, kept as a placeholder in case a future phase reconfigures brokers too.</p>
+      </blockquote>
+
+      <!-- Environment Variables -->
+      <h2 id="environment-variables">Environment Variables</h2>
+      <p>All variables live in <code>.env</code> and are passed to every container via <code>docker-compose.yml</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Variable</th><th>Default</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>KAFKA_CLUSTER_ID</code></td><td><em>set once</em></td><td>Base64-encoded UUID. Generate with <code>python3 -c "import base64,uuid; print(base64.urlsafe_b64encode(uuid.uuid4().bytes).rstrip(b'=').decode())"</code>. Must not change after first boot.</td></tr>
+            <tr><td><code>KAFKA_STEP</code></td><td><code>1</code></td><td><code>1</code>&nbsp;= PLAINTEXT, <code>2</code>&nbsp;= SASL_PLAIN+TLS. <code>3</code> is set internally by <code>verify-step2.sh</code> during Phase&nbsp;2.</td></tr>
+            <tr><td><code>KAFKA_SASL_INTER_BROKER_USER</code></td><td><code>admin</code></td><td>Admin username granted <code>super.users</code> on the SASL_SSL client listener. Named for its original inter-broker-auth role; inter-broker traffic is now <code>PLAINTEXT</code> (see <a href="#cluster-topology">Listener Architecture</a>), so this is now just the admin SASL user.</td></tr>
+            <tr><td><code>KAFKA_SASL_INTER_BROKER_PASSWORD</code></td><td><code>admin-secret</code></td><td>Password for <code>KAFKA_SASL_INTER_BROKER_USER</code>.</td></tr>
+            <tr><td><code>KAFKA_SASL_ACL_TEST_USER</code></td><td><code>client</code></td><td>Username used in ACL enforcement tests in <code>verify-step2.sh</code>.</td></tr>
+            <tr><td><code>KAFKA_SASL_ACL_TEST_PASSWORD</code></td><td><code>client-secret</code></td><td>Password for the ACL test user.</td></tr>
+            <tr><td><code>KAFKA_SSL_KEYSTORE_PASSWORD</code></td><td><code>kafka123</code></td><td>Password for each node&rsquo;s PKCS12 keystore.</td></tr>
+            <tr><td><code>KAFKA_SSL_KEY_PASSWORD</code></td><td><code>kafka123</code></td><td>Password for the private key inside the keystore.</td></tr>
+            <tr><td><code>KAFKA_SSL_TRUSTSTORE_PASSWORD</code></td><td><code>kafka123</code></td><td>Password for the shared PKCS12 truststore.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- How It Works -->
+      <h2 id="how-it-works">How It Works</h2>
+
+      <h3>Entrypoint (scripts/entrypoint.sh)</h3>
+      <ol>
+        <li><strong>Select template</strong> &mdash; Resolves <code>/etc/kafka-config/step-${KAFKA_STEP}/${KAFKA_PROCESS_ROLES}.properties</code></li>
+        <li><strong>Render config</strong> &mdash; Runs <code>envsubst</code> to substitute <code>${KAFKA_NODE_ID}</code>, <code>${HOSTNAME}</code>, quorum voters, SSL credential vars, and (on step-2/step-3 broker templates) the SASL credential vars into <code>server.properties</code> &mdash; including <code>listener.name.sasl_ssl.plain.sasl.jaas.config</code>, built inline in the template from <code>${KAFKA_SASL_INTER_BROKER_USER}</code>, <code>${KAFKA_SASL_INTER_BROKER_PASSWORD}</code>, <code>${KAFKA_SASL_ACL_TEST_USER}</code>, and <code>${KAFKA_SASL_ACL_TEST_PASSWORD}</code>. No separate JAAS file or <code>KAFKA_OPTS</code> is needed.</li>
+        <li><strong>Format + start</strong> &mdash; Runs <code>kafka-storage.sh format</code> on first boot, then <code>exec kafka-server-start.sh</code></li>
+      </ol>
+
+      <h3>Dockerfile</h3>
+      <ul>
+        <li>Base: <code>ubuntu:24.04</code></li>
+        <li>Java: <code>openjdk-17-jre-headless</code> with an arch-agnostic symlink &mdash; works on both AMD64 and ARM64</li>
+        <li>Kafka: <code>kafka_2.13-3.9.1.tgz</code> from <code>archive.apache.org</code></li>
+        <li><code>gettext-base</code> provides <code>envsubst</code> for template rendering</li>
+        <li>Config templates baked into the image at <code>/etc/kafka-config/</code></li>
+      </ul>
+
+      <!-- SSL -->
+      <h2 id="ssl-certificates">SSL Certificate Generation</h2>
+      <pre><code>bash scripts/generate-certs.sh ./ssl</code></pre>
+      <p>Generates a self-signed CA and one PKCS12 keystore per broker, plus a shared truststore. Controllers use a <code>PLAINTEXT</code> listener and don&rsquo;t need certificates, so no keystores are generated for them. Existing files are skipped &mdash; safe to re-run. Requires <code>openssl</code> and <code>keytool</code> (JDK) on the host machine.</p>
+      <pre><code>ssl/
+&#x251C;&#x2500;&#x2500; ca.crt / ca.key                   # Self-signed CA, 3650-day validity
+&#x251C;&#x2500;&#x2500; kafka.truststore.p12              # Truststore &#x2014; CA cert only
+&#x251C;&#x2500;&#x2500; broker1.server.keystore.p12       # Per-broker keystore (CA-signed, SAN included)
+&#x251C;&#x2500;&#x2500; broker2.server.keystore.p12
+&#x251C;&#x2500;&#x2500; ...
+&#x2514;&#x2500;&#x2500; broker5.server.keystore.p12</code></pre>
+      <blockquote>
+        <p><strong>Why keytool for the truststore?</strong><br>
+        <code>openssl pkcs12 -export -nokeys</code> does not embed Java&rsquo;s <code>trustedCertEntry</code> marker. Java&rsquo;s SSL engine rejects it with <code>InvalidAlgorithmParameterException: the trustAnchors parameter must be non-empty</code>. The script uses the host&rsquo;s <code>keytool</code> to create a properly-marked PKCS12 truststore.</p>
+      </blockquote>
+
+      <!-- Verify Scripts -->
+      <h2 id="verify-scripts">Verify Scripts</h2>
+      <p class="wide">Both scripts are self-contained &mdash; they patch <code>.env</code>, restart the cluster, wait for readiness, and run all assertions. After the run, <code>.env</code> is restored to its canonical state.</p>
+
+      <h3>verify.sh &mdash; Step 1 (14 checks)</h3>
+      <pre><code>bash verify.sh</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Step</th><th>Check</th><th>What is verified</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Container health &times;&nbsp;8</td><td>All 8 containers running</td></tr>
+            <tr><td>2</td><td>Quorum leader elected</td><td>KRaft leader present</td></tr>
+            <tr><td>2</td><td>3 controller voters</td><td>All controller nodes in quorum</td></tr>
+            <tr><td>2</td><td>MaxFollowerLag &le;&nbsp;5</td><td>No excessive replication lag</td></tr>
+            <tr><td>3</td><td>5 brokers registered</td><td>All brokers visible via API versions</td></tr>
+            <tr><td>4</td><td>Full ISR (RF=2)</td><td>5-partition topic, all partitions at ISR=2</td></tr>
+            <tr><td>5</td><td>Produce &rarr; consume</td><td>End-to-end message round-trip over PLAINTEXT</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>verify-step2.sh &mdash; Step 2 (20 checks)</h3>
+      <pre><code>bash verify-step2.sh</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Step</th><th>Check</th><th>What is verified</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Container health &times;&nbsp;8</td><td>All 8 containers running</td></tr>
+            <tr><td>2</td><td>SASL_SSL protocol map</td><td><code>listener.security.protocol.map=SASL_SSL:SASL_SSL</code> in broker config</td></tr>
+            <tr><td>2</td><td>SASL mechanism=PLAIN</td><td><code>sasl.enabled.mechanisms=PLAIN</code> in broker config</td></tr>
+            <tr><td>2</td><td>JAAS property set</td><td><code>listener.name.sasl_ssl.plain.sasl.jaas.config</code> set in broker config</td></tr>
+            <tr><td>3</td><td>Quorum leader elected</td><td>KRaft leader present</td></tr>
+            <tr><td>3</td><td>3 controller voters</td><td>All controller nodes in quorum</td></tr>
+            <tr><td>3</td><td>MaxFollowerLag &le;&nbsp;5</td><td>No excessive replication lag</td></tr>
+            <tr><td>4</td><td>5 brokers via SASL_SSL</td><td>API versions call authenticated and encrypted</td></tr>
+            <tr><td>5</td><td>Full ISR (RF=2)</td><td>5-partition topic, all partitions at ISR=2</td></tr>
+            <tr><td>6</td><td>Produce &rarr; consume (SASL_SSL)</td><td>End-to-end with <code>--producer.config</code> / <code>--consumer.config</code></td></tr>
+            <tr><td>7</td><td>StandardAuthorizer enabled</td><td><code>authorizer.class.name</code> in broker <code>server.properties</code></td></tr>
+            <tr><td>7</td><td>Deny without ACL</td><td><code>client</code> user produce rejected before any ACL is granted</td></tr>
+            <tr><td>7</td><td>Allow after ACL grant</td><td><code>client</code> user produce/consume succeeds after Write+Read ACLs</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <blockquote>
+        <p>Both scripts write a temporary client properties file inside <code>broker1</code> configuring <code>security.protocol=SASL_SSL</code> and pointing at the mounted truststore, then pass it via <code>--command-config</code>&nbsp;/ <code>--producer.config</code>&nbsp;/ <code>--consumer.config</code>.</p>
+      </blockquote>
+
+      <h3>scala-clients/verify-scala-clients.sh &mdash; Scala client verify (16 checks)</h3>
+      <pre><code>cd scala-clients
+./verify-scala-clients.sh</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Step</th><th>Check</th><th>What is verified</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>Container health &times;&nbsp;8</td><td>All 8 containers running</td></tr>
+            <tr><td>2</td><td>TLS material present</td><td>Project CA/truststore + generated client keystore</td></tr>
+            <tr><td>3</td><td>Gradle build</td><td><code>./gradlew build</code> succeeds, fat jar produced</td></tr>
+            <tr><td>4</td><td>Producer (&times;5)</td><td>5 messages sent over SASL_SSL, client cert presented</td></tr>
+            <tr><td>5</td><td>Consumer (&times;5)</td><td>Same 5 messages read back</td></tr>
+            <tr><td>6</td><td>Streams reaches RUNNING</td><td>Kafka Streams app joins the cluster</td></tr>
+            <tr><td>6</td><td>Streams uppercase transform</td><td>A produced message reappears uppercased on the output topic</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <blockquote>
+        <p>Unlike the two scripts above, this one exercises a real JVM/Scala client (<code>org.apache.kafka:kafka-clients</code>, <code>kafka-streams</code>, and <code>kafka-streams-scala_2.13</code>, all <code>3.4.0</code>) instead of the bundled Kafka CLI tools &mdash; it confirms an external application, not just <code>broker1</code>&rsquo;s own tooling, can authenticate and encrypt traffic using the generated truststore/keystore. It assumes the cluster is already up (it doesn&rsquo;t patch <code>.env</code> or restart anything) and runs the apps in a container attached to the cluster&rsquo;s docker network, auto-detected via <code>docker inspect</code>, since the brokers&rsquo; <code>advertised.listeners</code> use internal hostnames unreachable from the host. Test topics and containers are removed via an exit trap, so it&rsquo;s safe to re-run. See <code>scala-clients/README.md</code> for full details, including manual (non-verify-script) run instructions for each app.</p>
+      </blockquote>
+
+      <!-- ACLs -->
+      <h2 id="access-control-lists">Access Control Lists</h2>
+      <p>Step-2 enables <code>StandardAuthorizer</code>. ACLs are evaluated for every client request; the inter-broker user (<code>admin</code>) is declared a super-user and bypasses all checks.</p>
+
+      <h3>Broker config (step-2)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Property</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td><code>authorizer.class.name</code></td><td><code>org.apache.kafka.metadata.authorizer.StandardAuthorizer</code></td></tr>
+            <tr><td><code>allow.everyone.if.no.acl.found</code></td><td><code>false</code> &mdash; deny by default when no ACL matches</td></tr>
+            <tr><td><code>super.users</code></td><td><code>User:${KAFKA_SASL_INTER_BROKER_USER};User:ANONYMOUS</code> &rarr; <code>User:admin;User:ANONYMOUS</code> (<code>ANONYMOUS</code> covers inter-broker traffic on the <code>PLAINTEXT</code> listener)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Managing ACLs</h3>
+      <pre><code># Grant produce access to a topic
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Write --topic my-topic
+
+# Grant consume access (topic + consumer group)
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Read --topic my-topic
+
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Read --group "*"
+
+# List all ACLs
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --list</code></pre>
+
+      <!-- Cluster Settings -->
+      <h2 id="cluster-settings">Cluster Settings</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Setting</th><th>Value</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td><code>default.replication.factor</code></td><td>2</td><td>Minimum replicas for user topics</td></tr>
+            <tr><td><code>min.insync.replicas</code></td><td>2</td><td>Both replicas must acknowledge writes</td></tr>
+            <tr><td><code>offsets.topic.replication.factor</code></td><td>2</td><td><code>__consumer_offsets</code></td></tr>
+            <tr><td><code>transaction.state.log.replication.factor</code></td><td>2</td><td><code>__transaction_state</code></td></tr>
+            <tr><td><code>num.partitions</code></td><td>3</td><td>Default partition count for new topics</td></tr>
+            <tr><td><code>log.retention.hours</code></td><td>168</td><td>7 days</td></tr>
+            <tr><td><code>log.segment.bytes</code></td><td>1&thinsp;073&thinsp;741&thinsp;824</td><td>1 GiB</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Known Issues -->
+      <h2 id="known-issues">Known Issues &amp; Gotchas</h2>
+      <div class="issues">
+
+        <div class="issue">
+          <div class="issue-title">StandardAuthorizer deadlock on fresh cluster</div>
+          <p class="issue-body">Enabling <code>StandardAuthorizer</code> on controllers before the Raft log exists causes a deadlock: <code>authorize()</code> throws <code>AuthorizerNotReadyException</code> on VOTE requests, so the quorum never forms, so <code>loadingComplete</code> never becomes <code>true</code>. Solved by the two-phase startup &mdash; see <a href="#two-phase-startup">Two-Phase Startup</a>.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">StandardAuthorizer loading cycle after controller restart</div>
+          <p class="issue-body">When brokers detect the new active controller after Phase 2, their <code>MetadataLoader</code> briefly sets <code>loadingComplete&nbsp;=&nbsp;false</code> for ~1&ndash;2&thinsp;s. Any SASL connection during this window throws <code>AuthorizerNotReadyException</code>. <code>verify-step2.sh</code> guards against this with a 3-consecutive-pass broker probe followed by a consumer group coordinator probe.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">Topic metadata propagation delay</div>
+          <p class="issue-body"><code>kafka-topics.sh --describe</code> run immediately after <code>--create</code> may return <code>Topic does not exist as expected</code> &mdash; the metadata record was written to the Raft log but not yet applied to the broker&rsquo;s local store. <code>verify-step2.sh</code> retries describe up to 10 times (1&thinsp;s apart) until partition lines appear &mdash; both for the main test topic (Step&nbsp;5) and the ACL test topic (Step&nbsp;7). Without the Step&nbsp;7 retry, the deny-without-ACL check can race the topic&rsquo;s metadata propagation: the console producer sees &ldquo;topic not found&rdquo; instead of an authorization error, and the check fails even though ACL enforcement is working correctly.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">NOT_ENOUGH_REPLICAS on produce right after topic create</div>
+          <p class="issue-body">A newly-created topic&rsquo;s replica broker can occasionally still be finishing SASL_SSL listener setup when the first produce reaches it, transiently shrinking the ISR below <code>min.insync.replicas=2</code> and failing with <code>NotEnoughReplicasException</code>. <code>verify-step2.sh</code> used to retry only the <em>consume</em>, assuming the produce always succeeded &mdash; if the produce failed, the message was silently lost forever and every consume retry correctly came back empty. Fixed by retrying the whole produce+consume pair (Step&nbsp;6, up to 5 attempts; Step&nbsp;7&rsquo;s post-ACL-grant check, up to 6 attempts; 2&thinsp;s apart) instead of just the read-back half.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">set -euo pipefail + command substitution</div>
+          <p class="issue-body">In bash, <code>VAR=$(command)</code> exits with the command&rsquo;s status. If the command exits non-zero, <code>set&nbsp;-e</code> terminates the script silently before any error message is printed. Always append <code>||&nbsp;true</code> to kafka CLI variable assignments. Similarly, <code>$(cmd&nbsp;|&nbsp;head&nbsp;-1)</code> exits&nbsp;141 (SIGPIPE) when <code>head</code> exits early &mdash; <code>||&nbsp;true</code> prevents this.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">JAVA_HOME arch mismatch</div>
+          <p class="issue-body"><code>openjdk-17-jre-headless</code> installs to an architecture-suffixed path (<code>java-17-openjdk-arm64</code> on Apple Silicon). Hardcoding <code>-amd64</code> causes Kafka to fail with <code>No such file or directory</code>. Fixed by creating an arch-agnostic symlink at image build time.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">OpenSSL PKCS12 truststore rejected by Java</div>
+          <p class="issue-body"><code>openssl pkcs12 -export -nokeys</code> does not embed Java&rsquo;s <code>trustedCertEntry</code> marker. Java&rsquo;s SSL engine rejects it with <code>InvalidAlgorithmParameterException: the trustAnchors parameter must be non-empty</code>. Always use <code>keytool</code> to create the truststore &mdash; <code>generate-certs.sh</code> does this automatically.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">docker compose down --volumes required between step switches</div>
+          <p class="issue-body">KRaft formats storage with the cluster ID on first boot. Switching <code>KAFKA_STEP</code> without wiping volumes leaves brokers with a mismatched listener configuration baked into <code>meta.properties</code>.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">depends_on is start-order only</div>
+          <p class="issue-body">Docker Compose waits for controller containers to <em>start</em>, not for the KRaft quorum to be <em>elected</em>. Brokers retry connections automatically; on slow machines they may log <code>UNKNOWN_SERVER_ERROR</code> for a few seconds before the quorum stabilises.</p>
+        </div>
+
+        <div class="issue">
+          <div class="issue-title">Unauthenticated PLAINTEXT inter-broker port is published to the host</div>
+          <p class="issue-body"><code>docker-compose.yml</code> is shared between step-1 (single <code>PLAINTEXT</code> listener) and step-2/3 (<code>PLAINTEXT</code> + <code>SASL_SSL</code>), so port <code>9092</code> stays published on the host (<code>19092</code>, <code>29092</code>, &hellip;) in every step. In step-2/3 that port carries unauthenticated inter-broker traffic whose principal (<code>ANONYMOUS</code>) is a super-user &mdash; anyone who can reach it bypasses every ACL. Fine for local dev; do not publish it in a real deployment.</p>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var headings = document.querySelectorAll('main h2[id]');
+  var navList  = document.getElementById('nav-list');
+
+  headings.forEach(function (h) {
+    var li = document.createElement('li');
+    var a  = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent.replace(/\s+/g, ' ').trim();
+    li.appendChild(a);
+    navList.appendChild(li);
+  });
+
+  var links = navList.querySelectorAll('a');
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        links.forEach(function (l) { l.classList.remove('active'); });
+        var match = navList.querySelector('a[href="#' + entry.target.id + '"]');
+        if (match) match.classList.add('active');
+      }
+    });
+  }, { rootMargin: '0px 0px -65% 0px', threshold: 0 });
+
+  headings.forEach(function (h) { observer.observe(h); });
+}());
+</script>

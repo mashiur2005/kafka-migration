@@ -1,0 +1,204 @@
+x-zookeeper-common: &zookeeper-common
+  build:
+    context: .
+    dockerfile: Dockerfile.zookeeper
+  restart: unless-stopped
+  networks:
+    - brkzk-net
+  healthcheck:
+    test: ["CMD", "bash", "-c", "echo ruok | nc -w 2 localhost 2181 | grep -q imok"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 60s
+
+x-kafka-common: &kafka-common
+  build:
+    context: .
+    dockerfile: Dockerfile.kafka
+  restart: unless-stopped
+  networks:
+    - brkzk-net
+  depends_on:
+    zookeeper-1:
+      condition: service_healthy
+    zookeeper-2:
+      condition: service_healthy
+    zookeeper-3:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "bash", "-c", "/opt/kafka-3.9.1/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+    interval: 20s
+    timeout: 10s
+    retries: 5
+    start_period: 45s
+
+services:
+
+  # ─── ZooKeeper Ensemble ────────────────────────────────────────────────────
+
+  zookeeper-1:
+    <<: *zookeeper-common
+    hostname: zookeeper-1
+    container_name: zookeeper-1
+    environment:
+      ZK_ID: "1"
+      ZK_SERVERS: "server.1=zookeeper-1:2888:3888;server.2=zookeeper-2:2888:3888;server.3=zookeeper-3:2888:3888"
+    ports:
+      - "32181:2181"
+    volumes:
+      - ${BACKUP_DIR}/zookeeper-1/data:/data/zookeeper/data
+      - ${BACKUP_DIR}/zookeeper-1/logs:/data/zookeeper/logs
+
+  zookeeper-2:
+    <<: *zookeeper-common
+    hostname: zookeeper-2
+    container_name: zookeeper-2
+    environment:
+      ZK_ID: "2"
+      ZK_SERVERS: "server.1=zookeeper-1:2888:3888;server.2=zookeeper-2:2888:3888;server.3=zookeeper-3:2888:3888"
+    ports:
+      - "32182:2181"
+    volumes:
+      - ${BACKUP_DIR}/zookeeper-2/data:/data/zookeeper/data
+      - ${BACKUP_DIR}/zookeeper-2/logs:/data/zookeeper/logs
+
+  zookeeper-3:
+    <<: *zookeeper-common
+    hostname: zookeeper-3
+    container_name: zookeeper-3
+    environment:
+      ZK_ID: "3"
+      ZK_SERVERS: "server.1=zookeeper-1:2888:3888;server.2=zookeeper-2:2888:3888;server.3=zookeeper-3:2888:3888"
+    ports:
+      - "32183:2181"
+    volumes:
+      - ${BACKUP_DIR}/zookeeper-3/data:/data/zookeeper/data
+      - ${BACKUP_DIR}/zookeeper-3/logs:/data/zookeeper/logs
+
+  # ─── Kafka Brokers ────────────────────────────────────────────────────────
+
+  kafka-1:
+    <<: *kafka-common
+    hostname: kafka-1
+    container_name: kafka-1
+    environment:
+      KAFKA_BROKER_ID: "1"
+      KAFKA_ZK_CONNECT: "zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:32092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka-1:9092,PLAINTEXT_HOST://localhost:32092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_LOG_DIRS: "/data/kafka/data"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+      KAFKA_MIN_INSYNC_REPLICAS: "2"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+    ports:
+      - "32092:32092"
+    volumes:
+      - ${BACKUP_DIR}/kafka-1/data:/data/kafka/data
+      - ${BACKUP_DIR}/kafka-1/logs:/data/kafka/logs
+
+  kafka-2:
+    <<: *kafka-common
+    hostname: kafka-2
+    container_name: kafka-2
+    environment:
+      KAFKA_BROKER_ID: "2"
+      KAFKA_ZK_CONNECT: "zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:32093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka-2:9092,PLAINTEXT_HOST://localhost:32093"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_LOG_DIRS: "/data/kafka/data"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+      KAFKA_MIN_INSYNC_REPLICAS: "2"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+    ports:
+      - "32093:32093"
+    volumes:
+      - ${BACKUP_DIR}/kafka-2/data:/data/kafka/data
+      - ${BACKUP_DIR}/kafka-2/logs:/data/kafka/logs
+
+  kafka-3:
+    <<: *kafka-common
+    hostname: kafka-3
+    container_name: kafka-3
+    environment:
+      KAFKA_BROKER_ID: "3"
+      KAFKA_ZK_CONNECT: "zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:32094"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka-3:9092,PLAINTEXT_HOST://localhost:32094"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_LOG_DIRS: "/data/kafka/data"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+      KAFKA_MIN_INSYNC_REPLICAS: "2"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+    ports:
+      - "32094:32094"
+    volumes:
+      - ${BACKUP_DIR}/kafka-3/data:/data/kafka/data
+      - ${BACKUP_DIR}/kafka-3/logs:/data/kafka/logs
+
+  kafka-4:
+    <<: *kafka-common
+    hostname: kafka-4
+    container_name: kafka-4
+    environment:
+      KAFKA_BROKER_ID: "4"
+      KAFKA_ZK_CONNECT: "zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:32095"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka-4:9092,PLAINTEXT_HOST://localhost:32095"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_LOG_DIRS: "/data/kafka/data"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+      KAFKA_MIN_INSYNC_REPLICAS: "2"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+    ports:
+      - "32095:32095"
+    volumes:
+      - ${BACKUP_DIR}/kafka-4/data:/data/kafka/data
+      - ${BACKUP_DIR}/kafka-4/logs:/data/kafka/logs
+
+  kafka-5:
+    <<: *kafka-common
+    hostname: kafka-5
+    container_name: kafka-5
+    environment:
+      KAFKA_BROKER_ID: "5"
+      KAFKA_ZK_CONNECT: "zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:32096"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka-5:9092,PLAINTEXT_HOST://localhost:32096"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_LOG_DIRS: "/data/kafka/data"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "3"
+      KAFKA_MIN_INSYNC_REPLICAS: "2"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "3"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "2"
+    ports:
+      - "32096:32096"
+    volumes:
+      - ${BACKUP_DIR}/kafka-5/data:/data/kafka/data
+      - ${BACKUP_DIR}/kafka-5/logs:/data/kafka/logs
+
+networks:
+  brkzk-net:
+    driver: bridge
+    name: brkzk-net

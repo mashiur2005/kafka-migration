@@ -1,0 +1,49 @@
+sh bin/kafka-run-class.sh org.apache.zookeeper.Version (zookeeper version)
+
+sh bin/kafka-topics.sh --version (kafka version)
+
+# kafka 2.5.0
+
+sh bin/zookeeper-server-start.sh /Users/mashiur/projects/kafka-migration/backup-and-restore-test/kafka-250/zookeeper-1/zookeeper.properties
+
+sh bin/kafka-server-start.sh /Users/mashiur/projects/kafka-migration/backup-and-restore-test/kafka-250/broker-1/server.properties
+
+
+#######################################################################################################################
+
+sh bin/kafka-topics.sh --list --bootstrap-server localhost:9092
+
+sh bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic demo-topic --partitions 1 --replication-factor 1
+
+sh bin/kafka-console-producer.sh --topic demo-topic --bootstrap-server localhost:9092
+
+Hello Kafka
+This is a test message
+Kafka with ZooKeeper works!
+
+sh bin/kafka-console-consumer.sh --topic demo-topic --from-beginning --bootstrap-server localhost:9092
+
+
+#######################################################################################################################
+
+# backup
+
+tar -czf zk1-backup.tar.gz -C /Users/mashiur/data-backup-test/zookeeper/zk-1 .
+
+tar -czf broker1-backup.tar.gz -C /Users/mashiur/data-backup-test/kafka/broker-1 .
+
+# restore
+
+tar -xf zk1-backup.tar.gz -C /Users/mashiur/Desktop/restore/zookeeper/zk-1/
+
+tar -xf broker1-backup.tar.gz -C /Users/mashiur/Desktop/restore/kafka/broker-1/
+
+# now start the zookeeper and broker with a restore path
+
+sh bin/zookeeper-server-start.sh /Users/mashiur/projects/kafka-migration/backup-and-restore-test/restore/kafka-250/zookeeper-1/zookeeper.properties
+
+sh bin/kafka-server-start.sh /Users/mashiur/projects/kafka-migration/backup-and-restore-test/restore/kafka-250/broker-1/server.properties
+
+sh bin/kafka-topics.sh --list --bootstrap-server localhost:9092
+
+sh bin/kafka-console-consumer.sh --topic demo-topic --from-beginning --bootstrap-server localhost:9092

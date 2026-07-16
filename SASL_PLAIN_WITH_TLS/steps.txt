@@ -1,0 +1,247 @@
+Manual walkthrough of verify-step2.sh
+======================================
+Run these from the project root: /Users/mashiur/projects/kafka-migration/SASL_PLAIN_WITH_TLS
+Values below (admin/admin-secret, client/client-secret, kafka123) come from .env — adjust if yours differ.
+
+--------------------------------------------------------------------------------
+0. Prereqs
+--------------------------------------------------------------------------------
+bash scripts/generate-certs.sh ./ssl   # only needed once, skips existing files
+
+
+--------------------------------------------------------------------------------
+Phase 1 — boot cluster with KAFKA_STEP=2 (controllers WITHOUT authorizer)
+--------------------------------------------------------------------------------
+sed -i.bak "s/^KAFKA_STEP=.*/KAFKA_STEP=2/" .env && rm -f .env.bak
+
+docker compose down --volumes -t 10
+docker compose up --build -d
+
+# Wait for the Raft quorum to form (poll until this succeeds, ~every 3s, timeout 60s)
+docker exec controller1 /opt/kafka/bin/kafka-metadata-quorum.sh \
+  --bootstrap-controller controller1:9095 describe --status
+
+
+--------------------------------------------------------------------------------
+Phase 2 — restart controllers only with KAFKA_STEP=3 (StandardAuthorizer enabled)
+--------------------------------------------------------------------------------
+sed -i.bak "s/^KAFKA_STEP=.*/KAFKA_STEP=3/" .env && rm -f .env.bak
+
+docker compose up -d --no-deps controller1 controller2 controller3
+
+# Wait for quorum to reform (poll, ~every 3s, timeout 60s)
+docker exec controller1 /opt/kafka/bin/kafka-metadata-quorum.sh \
+  --bootstrap-controller controller1:9095 describe --status
+
+# Wait until all 5 brokers reappear as observers (look for "id": 8 in the output, ~every 2s, timeout 30s)
+docker exec controller1 /opt/kafka/bin/kafka-metadata-quorum.sh \
+  --bootstrap-controller controller1:9095 describe --status
+
+
+--------------------------------------------------------------------------------
+Write client config files inside broker1 (admin/super-user + ACL test user)
+--------------------------------------------------------------------------------
+docker exec broker1 bash -c 'cat > /tmp/client-sasl-ssl.properties <<EOF
+security.protocol=SASL_SSL
+sasl.mechanism=PLAIN
+sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="admin-secret";
+ssl.truststore.type=PKCS12
+ssl.truststore.location=/etc/kafka/ssl/kafka.truststore.p12
+ssl.truststore.password=kafka123
+ssl.endpoint.identification.algorithm=
+EOF'
+
+docker exec broker1 bash -c 'cat > /tmp/client-user-sasl-ssl.properties <<EOF
+security.protocol=SASL_SSL
+sasl.mechanism=PLAIN
+sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="client" password="client-secret";
+ssl.truststore.type=PKCS12
+ssl.truststore.location=/etc/kafka/ssl/kafka.truststore.p12
+ssl.truststore.password=kafka123
+ssl.endpoint.identification.algorithm=
+EOF'
+
+
+--------------------------------------------------------------------------------
+Readiness probe 1 — brokers stable (run 3x in a row, 2s apart, all must return 5 lines)
+--------------------------------------------------------------------------------
+docker exec broker1 /opt/kafka/bin/kafka-broker-api-versions.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties | grep -c "^broker"
+
+
+--------------------------------------------------------------------------------
+Readiness probe 2 — consumer group coordinator ready (retry until it succeeds)
+--------------------------------------------------------------------------------
+docker exec broker1 /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --list
+
+
+--------------------------------------------------------------------------------
+Step 1 — Container health (expect "true" for all 8)
+--------------------------------------------------------------------------------
+for svc in controller1 controller2 controller3 broker1 broker2 broker3 broker4 broker5; do
+  echo -n "$svc: "; docker inspect -f '{{.State.Running}}' "$svc"
+done
+
+
+--------------------------------------------------------------------------------
+Step 2 — Config validation on broker1
+--------------------------------------------------------------------------------
+docker exec broker1 grep "^listener.security.protocol.map" /opt/kafka/config/kraft/server.properties
+# expect: ...,SASL_SSL:SASL_SSL,...
+
+docker exec broker1 grep "^sasl.enabled.mechanisms" /opt/kafka/config/kraft/server.properties
+# expect: PLAIN
+
+docker exec broker1 grep -q "^listener.name.sasl_ssl.plain.sasl.jaas.config=" /opt/kafka/config/kraft/server.properties && echo "JAAS property set"
+
+
+--------------------------------------------------------------------------------
+Step 3 — KRaft quorum status
+--------------------------------------------------------------------------------
+docker exec controller1 /opt/kafka/bin/kafka-metadata-quorum.sh \
+  --bootstrap-controller controller1:9095 describe --status
+# expect: "LeaderId:" present, 3 voters ("id": N) listed, MaxFollowerLag <= 5
+
+
+--------------------------------------------------------------------------------
+Step 4 — Broker registration via SASL_SSL (expect 5 lines starting with "broker")
+--------------------------------------------------------------------------------
+docker exec broker1 /opt/kafka/bin/kafka-broker-api-versions.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties | grep "^broker"
+
+
+--------------------------------------------------------------------------------
+Step 5 — Topic create / describe (RF=2, 5 partitions, full ISR)
+--------------------------------------------------------------------------------
+docker exec broker1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --create --topic verify-step2-manual \
+  --partitions 5 --replication-factor 2
+
+# describe (retry a few times if "Topic does not exist" — metadata propagation lag)
+docker exec broker1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --describe --topic verify-step2-manual
+# expect: 5 "Partition:" lines, each with Isr: containing 2 replica IDs
+
+
+--------------------------------------------------------------------------------
+Step 6 — Produce / consume via SASL_SSL
+--------------------------------------------------------------------------------
+# If produce fails with NOT_ENOUGH_REPLICAS (a replica broker can briefly be
+# unreachable right after topic create), just retry the produce+consume pair —
+# don't retry only the consume, or you'll poll forever for a message that was
+# never actually written.
+echo "hello-sasl-ssl" | docker exec -i broker1 /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server broker1:9093 \
+  --producer.config /tmp/client-sasl-ssl.properties \
+  --topic verify-step2-manual
+
+docker exec broker1 /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server broker1:9093 \
+  --consumer.config /tmp/client-sasl-ssl.properties \
+  --topic verify-step2-manual \
+  --from-beginning \
+  --max-messages 1 \
+  --timeout-ms 8000
+# expect: "hello-sasl-ssl"
+
+
+--------------------------------------------------------------------------------
+Step 7 — ACL enforcement
+--------------------------------------------------------------------------------
+# 7a. Confirm StandardAuthorizer is configured
+docker exec broker1 grep "^authorizer.class.name" /opt/kafka/config/kraft/server.properties
+
+# 7b. Create a topic (as admin) to test ACLs against
+docker exec broker1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --create --topic acl-verify-manual \
+  --partitions 1 --replication-factor 2
+
+# 7c. Confirm it's visible (retry if needed)
+docker exec broker1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --describe --topic acl-verify-manual
+
+# 7d. DENY test — "client" user should be rejected (no ACL granted yet)
+echo "denied-msg" | docker exec -i broker1 /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server broker1:9093 \
+  --producer.config /tmp/client-user-sasl-ssl.properties \
+  --topic acl-verify-manual \
+  --producer-property acks=all \
+  --producer-property delivery.timeout.ms=6000
+# expect: TopicAuthorizationException / TOPIC_AUTHORIZATION_FAILED
+
+# 7e. Grant ACLs to "client"
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Write --topic acl-verify-manual
+
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Describe --topic acl-verify-manual
+
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Read --topic acl-verify-manual
+
+docker exec broker1 /opt/kafka/bin/kafka-acls.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --add --allow-principal "User:client" \
+  --operation Read --group "*"
+
+sleep 2   # allow ACL changes to propagate
+
+# 7f. ALLOW test — "client" user should now succeed
+# ACL propagation across controllers+brokers can occasionally take longer than
+# the sleep above; if produce/consume comes back empty, retry the produce+consume
+# pair (same reasoning as Step 6) instead of assuming ACLs never took effect.
+echo "allowed-msg" | docker exec -i broker1 /opt/kafka/bin/kafka-console-producer.sh \
+  --bootstrap-server broker1:9093 \
+  --producer.config /tmp/client-user-sasl-ssl.properties \
+  --topic acl-verify-manual
+
+docker exec broker1 /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server broker1:9093 \
+  --consumer.config /tmp/client-user-sasl-ssl.properties \
+  --topic acl-verify-manual \
+  --from-beginning \
+  --max-messages 1 \
+  --timeout-ms 8000
+# expect: "allowed-msg"
+
+
+--------------------------------------------------------------------------------
+Cleanup
+--------------------------------------------------------------------------------
+docker exec broker1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --delete --topic acl-verify-manual
+
+docker exec broker1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server broker1:9093 \
+  --command-config /tmp/client-sasl-ssl.properties \
+  --delete --topic verify-step2-manual
+
+docker exec broker1 rm -f /tmp/client-sasl-ssl.properties /tmp/client-user-sasl-ssl.properties
+
+# Restore .env to the canonical step-2 state
+sed -i.bak "s/^KAFKA_STEP=.*/KAFKA_STEP=2/" .env && rm -f .env.bak

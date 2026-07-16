@@ -1,0 +1,20 @@
+docker exec kafka-1 /opt/kafka-3.9.1/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+
+docker exec kafka-1 /opt/kafka-3.9.1/bin/kafka-topics.sh \
+  --bootstrap-server kafka-1:9092,kafka-2:9092,kafka-3:9092 \
+  --create --topic demo-topic --partitions 3 --replication-factor 3
+
+docker exec -it kafka-1 /opt/kafka-3.9.1/bin/kafka-console-producer.sh \
+  --bootstrap-server kafka-1:9092 --topic demo-topic
+
+
+docker exec -it kafka-1 /opt/kafka-3.9.1/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka-1:9092 --topic demo-topic --from-beginning
+
+
+##########################################################################################################
+
+docker exec -it zookeeper-1 /opt/zookeeper-3.8.4/bin/zkCli.sh -server localhost:2181 get /cluster/id | grep '"version"'
+
+path : /Users/mashiur/backup1 : cluster_id = llmiaV0uQZ2Ya31lhN7vIg
+path : /Users/mashiur/backup2 : cluster_id = 937RvRs8RnqFMOxfd8szew
